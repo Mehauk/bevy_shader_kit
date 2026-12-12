@@ -119,15 +119,18 @@ pub fn create_noise_volumes(seed: u64, images: &mut Assets<Image>) -> NoiseVolum
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wesl_probe::{NOISE3D, constant, matrix, octaves};
     use crate::math::f16_value;
+    use crate::wesl_probe::{NOISE3D, constant, matrix, octaves};
 
     fn decoded(seed: u64, volume: usize) -> Vec<f32> {
         noise_volume_texels(seed, volume)
             .chunks(BYTES_PER_TEXEL)
             .flat_map(|texel| {
                 (0..NOISE_CHANNELS).map(move |channel| {
-                    f16_value(u16::from_le_bytes([texel[channel * 2], texel[channel * 2 + 1]]))
+                    f16_value(u16::from_le_bytes([
+                        texel[channel * 2],
+                        texel[channel * 2 + 1],
+                    ]))
                 })
             })
             .collect()
@@ -168,8 +171,8 @@ mod tests {
     fn the_noise_spans_its_range_without_collapsing() {
         let values = decoded(0x5EED, 0);
         let mean = values.iter().sum::<f32>() / values.len() as f32;
-        let spread = (values.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / values.len() as f32)
-            .sqrt();
+        let spread =
+            (values.iter().map(|v| (v - mean).powi(2)).sum::<f32>() / values.len() as f32).sqrt();
         assert!(mean.abs() < 0.05, "the noise must be centred, mean {mean}");
         assert!(
             (0.5..0.65).contains(&spread),
@@ -177,7 +180,10 @@ mod tests {
         );
         let highest = values.iter().copied().fold(-1.0f32, f32::max);
         let lowest = values.iter().copied().fold(1.0f32, f32::min);
-        assert!(highest - lowest > 1.98, "the volume must reach both ends of the range");
+        assert!(
+            highest - lowest > 1.98,
+            "the volume must reach both ends of the range"
+        );
     }
 
     #[test]
@@ -187,7 +193,10 @@ mod tests {
             .chunks(NOISE_CHANNELS)
             .filter(|texel| texel.windows(2).all(|pair| pair[0] == pair[1]))
             .count();
-        assert_eq!(repeats, 0, "a texel that repeats one value wastes three channels");
+        assert_eq!(
+            repeats, 0,
+            "a texel that repeats one value wastes three channels"
+        );
     }
 
     #[test]
@@ -195,11 +204,19 @@ mod tests {
         let image = noise_volume_image(0x5EED, 0);
         assert_eq!(image.width(), NOISE_VOLUME_SIZE);
         assert_eq!(image.height(), NOISE_VOLUME_SIZE);
-        assert_eq!(image.texture_descriptor.size.depth_or_array_layers, NOISE_VOLUME_SIZE);
+        assert_eq!(
+            image.texture_descriptor.size.depth_or_array_layers,
+            NOISE_VOLUME_SIZE
+        );
         assert_eq!(image.texture_descriptor.format, TextureFormat::Rgba16Float);
-        assert!(image.texture_descriptor.usage.contains(TextureUsages::TEXTURE_BINDING));
-        let packed = (NOISE_VOLUME_SIZE * NOISE_VOLUME_SIZE * NOISE_VOLUME_SIZE) as usize
-            * BYTES_PER_TEXEL;
+        assert!(
+            image
+                .texture_descriptor
+                .usage
+                .contains(TextureUsages::TEXTURE_BINDING)
+        );
+        let packed =
+            (NOISE_VOLUME_SIZE * NOISE_VOLUME_SIZE * NOISE_VOLUME_SIZE) as usize * BYTES_PER_TEXEL;
         assert_eq!(image.data.as_ref().map(|bytes| bytes.len()), Some(packed));
         let ImageSampler::Descriptor(descriptor) = &image.sampler else {
             panic!("the volumes are sampled by interpolated position, so they need a descriptor");
@@ -223,7 +240,11 @@ mod tests {
             .map(|octave| (noise_octave_volume(octave), noise_octave_channel(octave)))
             .collect();
         let unique: std::collections::HashSet<(usize, usize)> = pairs.iter().copied().collect();
-        assert_eq!(unique.len(), NOISE_OCTAVES, "octaves must not reuse a channel: {pairs:?}");
+        assert_eq!(
+            unique.len(),
+            NOISE_OCTAVES,
+            "octaves must not reuse a channel: {pairs:?}"
+        );
     }
 
     #[test]
@@ -249,8 +270,16 @@ mod tests {
         let nine = octaves(NOISE3D, "fbm_9_octaves");
         assert_eq!(nine.len(), NOISE_OCTAVES);
         for (octave, parsed) in nine.iter().enumerate() {
-            assert_eq!(parsed.volume, noise_octave_volume(octave), "octave {octave} volume");
-            assert_eq!(parsed.channel, noise_octave_channel(octave), "octave {octave} channel");
+            assert_eq!(
+                parsed.volume,
+                noise_octave_volume(octave),
+                "octave {octave} volume"
+            );
+            assert_eq!(
+                parsed.channel,
+                noise_octave_channel(octave),
+                "octave {octave} channel"
+            );
             assert!(
                 (parsed.frequency - NOISE_FREQUENCIES[octave]).abs() < 1e-6,
                 "octave {octave} frequency"
@@ -268,7 +297,10 @@ mod tests {
         let six = octaves(NOISE3D, "fbm_6_octaves");
         assert_eq!(six.len(), NOISE_LIGHT_OCTAVES);
         for (octave, parsed) in six.iter().enumerate() {
-            assert!(!parsed.position.contains("ROT"), "the light fbm stops before the rotations");
+            assert!(
+                !parsed.position.contains("ROT"),
+                "the light fbm stops before the rotations"
+            );
             assert!(
                 (parsed.frequency - NOISE_FREQUENCIES[octave]).abs() < 1e-6,
                 "light octave {octave} frequency"
@@ -289,7 +321,10 @@ mod tests {
         for name in ["LOW_OCTAVE_ROT_0", "LOW_OCTAVE_ROT_1"] {
             let m = matrix(NOISE3D, name);
             for row in m {
-                assert!((dot(row, row) - 1.0).abs() < 1e-5, "{name} has a non-unit row {row:?}");
+                assert!(
+                    (dot(row, row) - 1.0).abs() < 1e-5,
+                    "{name} has a non-unit row {row:?}"
+                );
             }
             assert!(
                 dot(m[0], m[1]).abs() < 1e-5
@@ -303,6 +338,9 @@ mod tests {
                 determinant(m)
             );
         }
-        assert_ne!(matrix(NOISE3D, "LOW_OCTAVE_ROT_0"), matrix(NOISE3D, "LOW_OCTAVE_ROT_1"));
+        assert_ne!(
+            matrix(NOISE3D, "LOW_OCTAVE_ROT_0"),
+            matrix(NOISE3D, "LOW_OCTAVE_ROT_1")
+        );
     }
 }
