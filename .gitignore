@@ -1,2 +1,3 @@
 target
 tests/goldens
+generated_shaders.rs
