@@ -89,6 +89,72 @@ fn sample_noise_gradient(
     .xyz;
 }
 
+const HASH_NOISE_PEAK: f32 = 0.6;
+const HASH_NOISE_X: u32 = 2654435761u;
+const HASH_NOISE_Y: u32 = 2246822519u;
+const HASH_NOISE_Z: u32 = 3266489917u;
+
+const HASH_NOISE_GRADIENTS: array<vec3<f32>, 12> = array<vec3<f32>, 12>(
+    vec3<f32>(0.70710678118, 0.70710678118, 0.0),
+    vec3<f32>(0.70710678118, -0.70710678118, 0.0),
+    vec3<f32>(-0.70710678118, 0.70710678118, 0.0),
+    vec3<f32>(-0.70710678118, -0.70710678118, 0.0),
+    vec3<f32>(0.70710678118, 0.0, 0.70710678118),
+    vec3<f32>(0.70710678118, 0.0, -0.70710678118),
+    vec3<f32>(-0.70710678118, 0.0, 0.70710678118),
+    vec3<f32>(-0.70710678118, 0.0, -0.70710678118),
+    vec3<f32>(0.0, 0.70710678118, 0.70710678118),
+    vec3<f32>(0.0, -0.70710678118, 0.70710678118),
+    vec3<f32>(0.0, 0.70710678118, -0.70710678118),
+    vec3<f32>(0.0, -0.70710678118, -0.70710678118),
+);
+
+fn hash31_i(cell: vec3<i32>) -> u32 {
+    var mixed: u32 = bitcast<u32>(cell.x) * HASH_NOISE_X;
+    mixed = mixed ^ (mixed >> 15u);
+    mixed = mixed + bitcast<u32>(cell.y) * HASH_NOISE_Y;
+    mixed = mixed ^ (mixed >> 13u);
+    mixed = mixed + bitcast<u32>(cell.z) * HASH_NOISE_Z;
+    mixed = mixed * HASH_NOISE_X;
+    return mixed ^ (mixed >> 16u);
+}
+
+fn hash31(p: vec3<f32>) -> f32 {
+    let cell = vec3<i32>(i32(floor(p.x)), i32(floor(p.y)), i32(floor(p.z)));
+    return f32(hash31_i(cell) >> 8u) / 16777216.0;
+}
+
+fn hash_gradient_3d(cell: vec3<i32>) -> vec3<f32> {
+    return HASH_NOISE_GRADIENTS[hash31_i(cell) % 12u];
+}
+
+fn hash_fade(t: f32) -> f32 {
+    return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+fn hash_noise_3d(p: vec3<f32>) -> f32 {
+    let cell = floor(p);
+    let local = p - cell;
+    let base = vec3<i32>(i32(cell.x), i32(cell.y), i32(cell.z));
+    let east = vec3<f32>(1.0, 0.0, 0.0);
+    let north = vec3<f32>(0.0, 1.0, 0.0);
+    let up = vec3<f32>(0.0, 0.0, 1.0);
+    let c000 = dot(hash_gradient_3d(base), local);
+    let c100 = dot(hash_gradient_3d(base + vec3<i32>(1, 0, 0)), local - east);
+    let c010 = dot(hash_gradient_3d(base + vec3<i32>(0, 1, 0)), local - north);
+    let c110 = dot(hash_gradient_3d(base + vec3<i32>(1, 1, 0)), local - east - north);
+    let c001 = dot(hash_gradient_3d(base + vec3<i32>(0, 0, 1)), local - up);
+    let c101 = dot(hash_gradient_3d(base + vec3<i32>(1, 0, 1)), local - east - up);
+    let c011 = dot(hash_gradient_3d(base + vec3<i32>(0, 1, 1)), local - north - up);
+    let c111 = dot(hash_gradient_3d(base + vec3<i32>(1, 1, 1)), local - east - north - up);
+    let u = hash_fade(local.x);
+    let v = hash_fade(local.y);
+    let w = hash_fade(local.z);
+    let lower = mix(mix(c000, c100, u), mix(c010, c110, u), v);
+    let upper = mix(mix(c001, c101, u), mix(c011, c111, u), v);
+    return mix(lower, upper, w) / HASH_NOISE_PEAK;
+}
+
 fn fbm_octave(volume: texture_3d<f32>, p: vec3<f32>, frequency: f32, channel: i32) -> f32 {
     return sample_noise_3d_exact(volume, p * frequency, channel);
 }

@@ -392,6 +392,103 @@ mod tests {
         assert!((six - noise_weight_sum(NOISE_LIGHT_OCTAVES)).abs() < 1e-9);
     }
 
+    fn hash31_i(cell: [i32; 3]) -> u32 {
+        let mut mixed = (cell[0] as u32).wrapping_mul(2654435761);
+        mixed ^= mixed >> 15;
+        mixed = mixed.wrapping_add((cell[1] as u32).wrapping_mul(2246822519));
+        mixed ^= mixed >> 13;
+        mixed = mixed.wrapping_add((cell[2] as u32).wrapping_mul(3266489917));
+        mixed = mixed.wrapping_mul(2654435761);
+        mixed ^ (mixed >> 16)
+    }
+
+    fn hash_gradient_3d(cell: [i32; 3]) -> [f32; 3] {
+        const GRADIENTS: [[f32; 3]; 12] = [
+            [0.70710678118, 0.70710678118, 0.0],
+            [0.70710678118, -0.70710678118, 0.0],
+            [-0.70710678118, 0.70710678118, 0.0],
+            [-0.70710678118, -0.70710678118, 0.0],
+            [0.70710678118, 0.0, 0.70710678118],
+            [0.70710678118, 0.0, -0.70710678118],
+            [-0.70710678118, 0.0, 0.70710678118],
+            [-0.70710678118, 0.0, -0.70710678118],
+            [0.0, 0.70710678118, 0.70710678118],
+            [0.0, -0.70710678118, 0.70710678118],
+            [0.0, 0.70710678118, -0.70710678118],
+            [0.0, -0.70710678118, -0.70710678118],
+        ];
+        GRADIENTS[(hash31_i(cell) % 12) as usize]
+    }
+
+    fn hash_fade(t: f32) -> f32 {
+        t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+    }
+
+    fn hash_noise_3d(p: [f32; 3]) -> f32 {
+        let cell = [p[0].floor(), p[1].floor(), p[2].floor()];
+        let local = [p[0] - cell[0], p[1] - cell[1], p[2] - cell[2]];
+        let base = [cell[0] as i32, cell[1] as i32, cell[2] as i32];
+        let corner = |dx: i32, dy: i32, dz: i32| {
+            let g = hash_gradient_3d([base[0] + dx, base[1] + dy, base[2] + dz]);
+            let d = [local[0] - dx as f32, local[1] - dy as f32, local[2] - dz as f32];
+            g[0] * d[0] + g[1] * d[1] + g[2] * d[2]
+        };
+        let mix = |a: f32, b: f32, t: f32| a * (1.0 - t) + b * t;
+        let u = hash_fade(local[0]);
+        let v = hash_fade(local[1]);
+        let w = hash_fade(local[2]);
+        let lower = mix(
+            mix(corner(0, 0, 0), corner(1, 0, 0), u),
+            mix(corner(0, 1, 0), corner(1, 1, 0), u),
+            v,
+        );
+        let upper = mix(
+            mix(corner(0, 0, 1), corner(1, 0, 1), u),
+            mix(corner(0, 1, 1), corner(1, 1, 1), u),
+            v,
+        );
+        mix(lower, upper, w) / constant(NOISE3D, "HASH_NOISE_PEAK")
+    }
+
+    #[test]
+    fn the_hash_noise_stays_in_the_unit_range_and_never_tiles() {
+        let mut highest = 0.0f32;
+        let mut lowest = 0.0f32;
+        let mut seen = std::collections::HashSet::new();
+        for i in 0..24 {
+            for j in 0..24 {
+                for k in 0..24 {
+                    let p = [i as f32 / 7.0 + 0.13, j as f32 / 7.0 - 0.41, k as f32 / 7.0 + 0.77];
+                    let value = hash_noise_3d(p);
+                    assert!(
+                        (-1.0..=1.0).contains(&value),
+                        "{value} at {p:?} escapes the signed unit range"
+                    );
+                    highest = highest.max(value);
+                    lowest = lowest.min(value);
+                    seen.insert((value * 1e4) as i64);
+                }
+            }
+        }
+        assert!(highest > 0.5, "the hash noise never rises: {highest}");
+        assert!(lowest < -0.5, "the hash noise never falls: {lowest}");
+        assert!(seen.len() > 1000, "the hash noise looks periodic: {seen:?}");
+    }
+
+    #[test]
+    fn the_hash_noise_is_zero_on_its_lattice_and_far_from_the_origin_too() {
+        for cell in [[0, 0, 0], [7, -3, 11], [-125, 402, -9]] {
+            let p = [cell[0] as f32, cell[1] as f32, cell[2] as f32];
+            assert_eq!(hash_noise_3d(p), 0.0);
+        }
+        let near = hash_noise_3d([12.34, 5.67, -8.91]);
+        let far = hash_noise_3d([12.34 + 4096.0, 5.67, -8.91 - 8192.0]);
+        assert!(
+            (near - far).abs() > 1e-4,
+            "the hash noise must not repeat on a power-of-two tile"
+        );
+    }
+
     #[test]
     fn the_low_octave_rotations_are_orthonormal() {
         for name in ["LOW_OCTAVE_ROT_0", "LOW_OCTAVE_ROT_1"] {
