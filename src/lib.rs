@@ -16,12 +16,6 @@ pub mod sky;
 
 pub mod math;
 
-#[cfg(any(test, feature = "test-utils"))]
-pub mod test_utils;
-
-#[cfg(any(test, feature = "test-utils"))]
-pub mod wesl_probe;
-
 pub use bake::{GpuBakeSdfRequest, GpuSdfBakePlugin, SdfBakeQueue, uninit_sdf_image};
 pub use catalog::{
     DiscoveredFile, DiscoveredShader, OverrideTarget, RuntimeIndex, ShaderAssetRoot, ShaderCatalog,

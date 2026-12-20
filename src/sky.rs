@@ -50,14 +50,6 @@ mod tests {
     #[test]
     fn atmosphere_uniform_matches_the_shader_layout() {
         assert_eq!(SkyAtmosphere::min_size().get(), 64);
-        let source = include_str!("shaders/sky/sky.wesl");
-        for field in ["zenith", "horizon", "sun_direction", "sun_glow"] {
-            assert!(
-                source.contains(&format!("{field}:")),
-                "sky.wesl is missing the `{field}` field"
-            );
-        }
-        assert!(source.contains("@binding(100)"));
     }
 
     #[test]

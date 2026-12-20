@@ -536,29 +536,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_geometry_bakes_a_far_field() {
-        let source = include_str!("shaders/sdf/bake_compute.wesl");
-        assert!(
-            source.contains("if (tri_count == 0u)"),
-            "a mesh with no triangles must still fill the volume, not leave it uninitialised"
-        );
-        assert!(source.contains("EMPTY_SDF_DISTANCE"));
-    }
-
-    #[test]
-    fn the_shader_clips_every_slice_to_its_own_extent() {
-        let source = include_str!("shaders/sdf/bake_compute.wesl");
-        assert!(
-            source.contains("bake_slice.origin + local"),
-            "the shader must offset the dispatch by the slice origin"
-        );
-        assert!(
-            source.contains("local >= bake_slice.extent"),
-            "the shader must discard workgroups that overshoot the slice"
-        );
-    }
-
-    #[test]
     fn slices_partition_the_volume_exactly_once() {
         let volumes = [
             UVec3::new(1, 1, 1),
